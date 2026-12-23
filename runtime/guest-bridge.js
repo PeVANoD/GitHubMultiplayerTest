@@ -6,8 +6,9 @@ const mqtt = require('mqtt');
 const WebSocket = require('ws');
 const { RTCPeerConnection } = require('werift');
 const subtle = crypto.webcrypto.subtle;
-const state = path.join(__dirname, 'runtime-game-guest.json');
-const stop = path.join(__dirname, 'stop-game-guest.request');
+const root = path.resolve(__dirname, '..');
+const state = path.join(root, 'runtime-game-guest.json');
+const stop = path.join(root, 'stop-game-guest.request');
 const ownerPid = Number(process.argv[3]) || 0;
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const remove = p => { try { fs.unlinkSync(p); } catch {} };
@@ -115,6 +116,7 @@ async function main() {
   }
   function receive(message) {
     if (!message || closing) return;
+    if (process.env.GUEST_DEBUG && !String(message.type).includes('Frame')) console.log('Guest received', message.type);
     if (message.type === 'godotReady') { gameReady = true; openVoice(); }
     else if (message.type === 'godotFrame' && game?.readyState === WebSocket.OPEN) {
       const chunk = un64(message.data || '');
@@ -171,6 +173,7 @@ async function main() {
   server = new WebSocket.Server({ host: '127.0.0.1', port: 0, maxPayload: 8 * 1024 * 1024, perMessageDeflate: false });
   await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
   server.on('connection', (socket, req) => {
+    if (process.env.GUEST_DEBUG) console.log('Local connection', req.url, mode);
     socket.on('error', () => {});
     if (!mode || (req.url !== '/game' && req.url !== '/voice')) return socket.close(1008);
     if (req.url === '/game') {
@@ -196,7 +199,7 @@ async function main() {
     if (e) return fail(e.message);
     hello(); helloTimer = setInterval(() => { if (!key) hello(); }, 4000);
   }));
-  bus.on('message', (_, raw) => { incoming = incoming.then(() => receiveSignal(raw)).catch(() => {}); });
+  bus.on('message', (_, raw) => { incoming = incoming.then(() => receiveSignal(raw)).catch(e => { if (process.env.GUEST_DEBUG) console.error('Signal:', e.message); }); });
   bus.on('error', () => {});
   timer = setTimeout(() => fail('Connection timed out'), 40000);
 }

@@ -10178,7 +10178,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
   var F$ = Ay;
   var { Client: j$, connect: $$, connectAsync: W$, MqttClient: V$, Store: H$, DefaultMessageIdProvider: z$, UniqueMessageIdProvider: G$, KeepaliveManager: Q$, ReasonCodes: K$, ErrorWithReasonCode: Y$, ErrorWithSubackPacket: J$, nextTick: X$, MQTTJS_VERSION: Z$, applyMixin: e4, validateTopic: t4, validateTopics: r4 } = Ay;
 
-  // docs/godot-bridge.js
+  // web-src/godot-bridge.js
   var enc = new TextEncoder();
   var dec = new TextDecoder();
   var b64 = (b) => {

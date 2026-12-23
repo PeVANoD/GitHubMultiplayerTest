@@ -5,7 +5,7 @@ const { spawn } = require('node:child_process');
 
 function locateGodot() {
   const home = os.homedir();
-  const configPath = path.join(__dirname, 'godot-local.json');
+  const configPath = path.join(__dirname, '..', 'godot-local.json');
   let config = {};
   try { config = JSON.parse(fs.readFileSync(configPath, 'utf8')); } catch {}
   const project = process.env.GODOT_PROJECT || config.project || path.join(home, 'Documents', 'ChatGPT', 'Кровь на часовой башне');

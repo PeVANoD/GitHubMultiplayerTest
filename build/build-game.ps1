@@ -8,7 +8,7 @@ if (!$Godot) {
 }
 if (!(Test-Path -LiteralPath $Godot -PathType Leaf)) { throw 'Set GODOT_BIN to Godot 4.7.2 executable.' }
 if (!(Test-Path -LiteralPath (Join-Path $GameRoot 'project.godot'))) { throw 'Set GameRoot to the game project directory.' }
-$destination = Join-Path $PSScriptRoot 'docs\game'
+$destination = Join-Path (Split-Path $PSScriptRoot -Parent) 'docs\game'
 New-Item -ItemType Directory -Force $destination | Out-Null
 $index = Join-Path $destination 'index.html'
 $arguments = '--headless --path "' + $GameRoot + '" --export-release Web "' + $index + '"'

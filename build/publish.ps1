@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+Set-Location (Split-Path $PSScriptRoot -Parent)
 function Invoke-CheckedGit {
     & git @args
     if ($LASTEXITCODE -ne 0) { throw "Git failed: $args" }
