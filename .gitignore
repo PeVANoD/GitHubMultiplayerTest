@@ -4,6 +4,7 @@ runtime*.json
 *.tmp
 *.lock
 stop.request
+stop-game-*.request
 .env
 .env.*
 !.env.example

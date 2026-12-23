@@ -74,6 +74,7 @@ function remove(id) {
   peers.delete(id); if(p.pc) p.pc.close().catch(()=>{});
   if(p.socket) p.socket.close(1000,'Room session ended');
   if(p.godot) p.godot.close();
+  if(p.godotVoice) p.godotVoice.close();
   broadcast({type:'delta',removed:[id],players:[]});
 }
 function distance(a,b) { return Math.hypot(a.x-b.x,a.y-b.y); }
@@ -118,6 +119,40 @@ function receive(p,m) {
     if(m.last===true){if(p.godot.bufferedAmount>16*1024*1024){remove(p.id);return;}p.godot.send(Buffer.concat(p.godotParts),{binary:true});p.godotParts=[];p.godotSize=0;}
     return;
   }
+  if(m.type==='godotVoiceOpen') {
+    if(!p.godot || p.godotVoice)return;
+    const ws=new WebSocket('ws://127.0.0.1:38424',{maxPayload:8192,perMessageDeflate:false});
+    p.godotVoice=ws;
+    p.godotVoiceAuthenticated=false;
+    const notify=msg=>{
+      if(peers.get(p.id)!==p)return;
+      if(msg.type==='godotVoiceFrame') {
+        if(p.godotTransport==='rtc') {
+          if(p.voiceCh?.readyState==='open' && p.voiceCh.bufferedAmount<16384)
+            try{p.voiceCh.send(JSON.stringify(msg));}catch{}
+        } else if(!p.voicePending) {
+          p.voicePending=true;relay(p,msg).catch(()=>{}).finally(()=>{p.voicePending=false;});
+        }
+      } else deliver(p,msg);
+    };
+    ws.on('open',()=>notify({type:'godotVoiceReady'}));
+    ws.on('message',raw=>notify({type:'godotVoiceFrame',data:Buffer.from(raw).toString('base64url')}));
+    ws.on('error',()=>{});
+    ws.on('close',()=>{if(p.godotVoice===ws)p.godotVoice=null;notify({type:'godotVoiceClosed'});});
+    return;
+  }
+  if(m.type==='godotVoiceFrame') {
+    if(p.godotVoice?.readyState===WebSocket.OPEN && p.godotVoice.bufferedAmount<16384 && typeof m.data==='string' && m.data.length<=11000) {
+      const data=Buffer.from(m.data,'base64url');
+      if(!p.godotVoiceAuthenticated) {
+        if(!/^[a-f0-9]{48}$/.test(data.toString('ascii')))return;
+        p.godotVoiceAuthenticated=true;
+      }
+      p.godotVoice.send(data,{binary:true});
+    }
+    return;
+  }
+  if(m.type==='godotVoiceClose') {p.godotVoice?.close();return;}
   const a=p.player;
   if(m.type==='leave') {remove(p.id);return;}
   if(m.type==='ping' && Number.isFinite(m.t)) { deliver(p,{type:'pong',t:m.t,serverTime:now}); return; }
@@ -171,10 +206,11 @@ async function offer(p,sdp) {
   }
   if(!sdp || sdp.type!=='offer' || typeof sdp.sdp!=='string' || sdp.sdp.length>100000)return;
   if(p.pc) await p.pc.close().catch(()=>{});
-  const pc=new RTCPeerConnection({iceServers}); p.pc=pc; p.events=null;p.motion=null;
+  const pc=new RTCPeerConnection({iceServers}); p.pc=pc; p.events=null;p.motion=null;p.voiceCh=null;
   pc.onDataChannel.subscribe(ch=>{
     if(ch.label==='events')p.events=ch;
     else if(ch.label==='motion')p.motion=ch;
+    else if(ch.label==='voice')p.voiceCh=ch;
     else {ch.close();return;}
     ch.onMessage.subscribe(raw=>{try{receive(p,JSON.parse(typeof raw==='string'?raw:Buffer.from(raw).toString()));}catch{}});
   });

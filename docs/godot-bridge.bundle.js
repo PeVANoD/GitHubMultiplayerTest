@@ -10223,6 +10223,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       pc2.addEventListener("icegatheringstatechange", check);
     });
   }
+  var activeGameTunnel = null;
   var GameTunnel = class extends EventTarget {
     constructor(url) {
       super();
@@ -10263,7 +10264,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       this.pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey", "deriveBits"]);
       this.pub = b64(await crypto.subtle.exportKey("raw", this.pair.publicKey));
       if (this.readyState !== 0) return;
-      this.bus = F$.connect(brokerUrl(), { clientId: "game_" + this.peer, clean: true, connectTimeout: 12e3, reconnectPeriod: 0 });
+      this.bus = F$.connect(brokerUrl(), { clientId: "game_" + this.peer, clean: true, connectTimeout: 8e3, reconnectPeriod: 1500 });
       this.bus.on("connect", () => {
         this.bus.subscribe("gmt/" + this.room + "/p/" + this.peer, { qos: 0 }, (e) => {
           if (e) return this.fail(e.message);
@@ -10277,10 +10278,14 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
         this.incoming = this.incoming.then(() => this.signalIn(buf)).catch(() => {
         });
       });
-      this.bus.on("error", (e) => this.fail(e.message));
-      this.bus.on("close", () => {
-        if (this.readyState < 2 && this.transport !== "rtc") this.fail("Broker disconnected");
+      this.bus.on("error", () => {
       });
+      this.bus.on("close", () => {
+        if (this.readyState === 1 && this.transport === "relay") this.reconnectTimer = setTimeout(() => {
+          if (!this.bus?.connected) this.fail("Broker disconnected");
+        }, 1e4);
+      });
+      this.bus.on("connect", () => clearTimeout(this.reconnectTimer));
     }
     async signal(obj) {
       if (!this.bus?.connected) return;
@@ -10314,6 +10319,13 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
     async rtc(iceServers) {
       this.pc = new RTCPeerConnection({ iceServers });
       this.ch = this.pc.createDataChannel("events", { ordered: true });
+      this.voiceCh = this.pc.createDataChannel("voice", { ordered: false, maxRetransmits: 0 });
+      this.voiceCh.onmessage = (e) => {
+        try {
+          this.receive(JSON.parse(e.data));
+        } catch {
+        }
+      };
       this.ch.onopen = () => this.choose("rtc");
       this.ch.onmessage = (e) => {
         try {
@@ -10361,6 +10373,7 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       if (msg.type === "godotReady" && this.readyState === 0) {
         clearTimeout(this.timeout);
         this.readyState = 1;
+        activeGameTunnel = this;
         this.keepalive = setInterval(() => this.enqueue({ type: "godotKeepalive" }), 1e4);
         this.emit("open", new Event("open"));
       } else if (msg.type === "godotFrame" && this.readyState === 1) {
@@ -10380,7 +10393,29 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
           const data = this.binaryType === "blob" ? new Blob([all]) : all.buffer;
           this.emit("message", new MessageEvent("message", { data, origin: location.origin }));
         }
+      } else if (msg.type === "godotVoiceReady" || msg.type === "godotVoiceFrame" || msg.type === "godotVoiceClosed") {
+        this.voice?.receive(msg);
       } else if (msg.type === "godotClosed") this.fail("Game server disconnected");
+    }
+    sendVoice(data) {
+      const msg = { type: "godotVoiceFrame", data: b64(data) };
+      if (this.transport === "rtc") {
+        if (this.voiceCh?.readyState === "open" && this.voiceCh.bufferedAmount < 16384)
+          try {
+            this.voiceCh.send(JSON.stringify(msg));
+          } catch {
+          }
+      } else if (!this.voicePending && this.key) {
+        this.voicePending = true;
+        (async () => {
+          try {
+            await this.signal({ type: "data", peer: this.peer, box: await seal(this.key, msg) });
+          } catch {
+          } finally {
+            this.voicePending = false;
+          }
+        })();
+      }
     }
     send(data) {
       if (this.readyState !== 1) throw new DOMException("Socket is not open", "InvalidStateError");
@@ -10404,8 +10439,11 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       this.readyState = 3;
       clearTimeout(this.timeout);
       clearTimeout(this.rtcTimer);
+      clearTimeout(this.reconnectTimer);
       clearInterval(this.helloTimer);
       clearInterval(this.keepalive);
+      if (activeGameTunnel === this) activeGameTunnel = null;
+      this.voice?.close(1006, "Game disconnected");
       if (this.bus?.connected && this.key) {
         const bus = this.bus, key = this.key, peer = this.peer, signalKey = this.signalKey, room = this.room;
         (async () => {
@@ -10423,9 +10461,68 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
       this.emit("close", new CloseEvent("close", { code, reason: String(reason).slice(0, 100), wasClean: code === 1e3 }));
     }
   };
+  var VoiceTunnel = class extends EventTarget {
+    constructor(url) {
+      super();
+      this.url = url;
+      this.protocol = "";
+      this.extensions = "";
+      this.binaryType = "arraybuffer";
+      this.bufferedAmount = 0;
+      this.CONNECTING = 0;
+      this.OPEN = 1;
+      this.CLOSING = 2;
+      this.CLOSED = 3;
+      this.readyState = 0;
+      this.onopen = this.onmessage = this.onerror = this.onclose = null;
+      this.first = true;
+      this.game = activeGameTunnel;
+      if (!this.game || this.game.voice) {
+        queueMicrotask(() => this.close(1006, "Game unavailable"));
+        return;
+      }
+      this.game.voice = this;
+      this.timer = setTimeout(() => this.close(1006, "Voice connection timed out"), 8e3);
+      this.game.enqueue({ type: "godotVoiceOpen" });
+    }
+    emit(type, event) {
+      this.dispatchEvent(event);
+      if (typeof this["on" + type] === "function") this["on" + type](event);
+    }
+    receive(msg) {
+      if (msg.type === "godotVoiceReady" && this.readyState === 0) {
+        clearTimeout(this.timer);
+        this.readyState = 1;
+        this.emit("open", new Event("open"));
+      } else if (msg.type === "godotVoiceFrame" && this.readyState === 1) {
+        const bytes = un64(msg.data);
+        this.emit("message", new MessageEvent("message", { data: this.binaryType === "blob" ? new Blob([bytes]) : bytes.buffer, origin: location.origin }));
+      } else if (msg.type === "godotVoiceClosed") this.close(1006, "Voice server disconnected");
+    }
+    send(data) {
+      if (this.readyState !== 1) throw new DOMException("Socket is not open", "InvalidStateError");
+      const bytes = typeof data === "string" ? enc.encode(data) : data instanceof ArrayBuffer ? new Uint8Array(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null;
+      if (!bytes || bytes.byteLength > 8192) return;
+      if (this.first) {
+        this.first = false;
+        this.game.enqueue({ type: "godotVoiceFrame", data: b64(bytes) });
+      } else this.game.sendVoice(bytes);
+    }
+    close(code = 1e3, reason = "") {
+      if (this.readyState >= 2) return;
+      this.readyState = 3;
+      clearTimeout(this.timer);
+      if (this.game?.voice === this) {
+        this.game.voice = null;
+        if (this.game.readyState === 1) this.game.enqueue({ type: "godotVoiceClose" });
+      }
+      this.emit("close", new CloseEvent("close", { code, reason: String(reason).slice(0, 100), wasClean: code === 1e3 }));
+    }
+  };
   var NativeWebSocket = window.WebSocket;
   window.WebSocket = new Proxy(NativeWebSocket, { construct(Target, args, newTarget) {
     if (String(args[0]) === "wss://clocktower.invalid/game") return new GameTunnel(String(args[0]));
+    if (String(args[0]) === "wss://clocktower.invalid/voice") return new VoiceTunnel(String(args[0]));
     return Reflect.construct(Target, args, newTarget);
   } });
 })();

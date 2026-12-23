@@ -20,6 +20,8 @@ function iceDone(pc){if(pc.iceGatheringState==='complete')return Promise.resolve
  const check=()=>{if(pc.iceGatheringState==='complete')done();};const timer=setTimeout(done,8000);pc.addEventListener('icegatheringstatechange',check);
 });}
 
+let activeGameTunnel=null;
+
 class GameTunnel extends EventTarget {
  constructor(url){
   super();this.url=url;this.protocol='';this.extensions='';this.binaryType='arraybuffer';this.bufferedAmount=0;this.readyState=0;
@@ -39,14 +41,15 @@ class GameTunnel extends EventTarget {
   this.peer=random();this.pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey','deriveBits']);
   this.pub=b64(await crypto.subtle.exportKey('raw',this.pair.publicKey));
   if(this.readyState!==0)return;
-  this.bus=mqtt.connect(brokerUrl(),{clientId:'game_'+this.peer,clean:true,connectTimeout:12000,reconnectPeriod:0});
+  this.bus=mqtt.connect(brokerUrl(),{clientId:'game_'+this.peer,clean:true,connectTimeout:8000,reconnectPeriod:1500});
   this.bus.on('connect',()=>{this.bus.subscribe('gmt/'+this.room+'/p/'+this.peer,{qos:0},e=>{
    if(e)return this.fail(e.message);
    this.hello();this.helloTimer=setInterval(()=>{if(!this.key)this.hello();},4000);
   });});
   this.bus.on('message',(_,buf)=>{this.incoming=this.incoming.then(()=>this.signalIn(buf)).catch(()=>{});});
-  this.bus.on('error',e=>this.fail(e.message));
-  this.bus.on('close',()=>{if(this.readyState<2&&this.transport!=='rtc')this.fail('Broker disconnected');});
+  this.bus.on('error',()=>{});
+  this.bus.on('close',()=>{if(this.readyState===1&&this.transport==='relay')this.reconnectTimer=setTimeout(()=>{if(!this.bus?.connected)this.fail('Broker disconnected');},10000);});
+  this.bus.on('connect',()=>clearTimeout(this.reconnectTimer));
  }
  async signal(obj){if(!this.bus?.connected)return;const box=await seal(this.signalKey,obj);if(this.bus?.connected)this.bus.publish('gmt/'+this.room+'/host',JSON.stringify(box),{qos:0});}
  hello(){this.signal({type:'hello',peer:this.peer,name:'Player',pub:this.pub}).catch(()=>{});}
@@ -67,6 +70,8 @@ class GameTunnel extends EventTarget {
  async rtc(iceServers){
   this.pc=new RTCPeerConnection({iceServers});
   this.ch=this.pc.createDataChannel('events',{ordered:true});
+  this.voiceCh=this.pc.createDataChannel('voice',{ordered:false,maxRetransmits:0});
+  this.voiceCh.onmessage=e=>{try{this.receive(JSON.parse(e.data));}catch{}};
   this.ch.onopen=()=>this.choose('rtc');
   this.ch.onmessage=e=>{try{this.receive(JSON.parse(e.data));}catch{}};
   this.ch.onclose=()=>{if(this.transport==='rtc')this.fail('WebRTC disconnected');};
@@ -95,6 +100,7 @@ class GameTunnel extends EventTarget {
   if(this.readyState>=2)return;
   if(msg.type==='godotReady'&&this.readyState===0){
    clearTimeout(this.timeout);this.readyState=1;
+   activeGameTunnel=this;
    this.keepalive=setInterval(()=>this.enqueue({type:'godotKeepalive'}),10000);
    this.emit('open',new Event('open'));
   }else if(msg.type==='godotFrame'&&this.readyState===1){
@@ -104,7 +110,19 @@ class GameTunnel extends EventTarget {
     this.parts=[];this.size=0;const data=this.binaryType==='blob'?new Blob([all]):all.buffer;
     this.emit('message',new MessageEvent('message',{data,origin:location.origin}));
    }
+  }else if(msg.type==='godotVoiceReady'||msg.type==='godotVoiceFrame'||msg.type==='godotVoiceClosed'){
+   this.voice?.receive(msg);
   }else if(msg.type==='godotClosed')this.fail('Game server disconnected');
+ }
+ sendVoice(data){
+  const msg={type:'godotVoiceFrame',data:b64(data)};
+  if(this.transport==='rtc'){
+   if(this.voiceCh?.readyState==='open'&&this.voiceCh.bufferedAmount<16384)
+    try{this.voiceCh.send(JSON.stringify(msg));}catch{}
+  }else if(!this.voicePending&&this.key){
+   this.voicePending=true;
+   (async()=>{try{await this.signal({type:'data',peer:this.peer,box:await seal(this.key,msg)});}catch{}finally{this.voicePending=false;}})();
+  }
  }
  send(data){
   if(this.readyState!==1)throw new DOMException('Socket is not open','InvalidStateError');
@@ -117,7 +135,9 @@ class GameTunnel extends EventTarget {
  fail(reason){if(this.readyState>=2)return;console.warn('Game connection:',reason);this.emit('error',new Event('error'));this.close(1006,reason);}
  close(code=1000,reason=''){
   if(this.readyState>=2)return;this.readyState=3;
-  clearTimeout(this.timeout);clearTimeout(this.rtcTimer);clearInterval(this.helloTimer);clearInterval(this.keepalive);
+  clearTimeout(this.timeout);clearTimeout(this.rtcTimer);clearTimeout(this.reconnectTimer);clearInterval(this.helloTimer);clearInterval(this.keepalive);
+  if(activeGameTunnel===this)activeGameTunnel=null;
+  this.voice?.close(1006,'Game disconnected');
   if(this.bus?.connected&&this.key){
    const bus=this.bus,key=this.key,peer=this.peer,signalKey=this.signalKey,room=this.room;
    (async()=>{try{const box=await seal(key,{type:'leave'}),body=await seal(signalKey,{type:'data',peer,box});if(bus.connected)bus.publish('gmt/'+room+'/host',JSON.stringify(body));}catch{}finally{bus.end(true);}})();
@@ -126,8 +146,40 @@ class GameTunnel extends EventTarget {
   this.emit('close',new CloseEvent('close',{code,reason:String(reason).slice(0,100),wasClean:code===1000}));
  }
 }
+
+class VoiceTunnel extends EventTarget {
+ constructor(url){
+  super();this.url=url;this.protocol='';this.extensions='';this.binaryType='arraybuffer';this.bufferedAmount=0;
+  this.CONNECTING=0;this.OPEN=1;this.CLOSING=2;this.CLOSED=3;this.readyState=0;
+  this.onopen=this.onmessage=this.onerror=this.onclose=null;this.first=true;
+  this.game=activeGameTunnel;
+  if(!this.game||this.game.voice){queueMicrotask(()=>this.close(1006,'Game unavailable'));return;}
+  this.game.voice=this;
+  this.timer=setTimeout(()=>this.close(1006,'Voice connection timed out'),8000);
+  this.game.enqueue({type:'godotVoiceOpen'});
+ }
+ emit(type,event){this.dispatchEvent(event);if(typeof this['on'+type]==='function')this['on'+type](event);}
+ receive(msg){
+  if(msg.type==='godotVoiceReady'&&this.readyState===0){clearTimeout(this.timer);this.readyState=1;this.emit('open',new Event('open'));}
+  else if(msg.type==='godotVoiceFrame'&&this.readyState===1){const bytes=un64(msg.data);this.emit('message',new MessageEvent('message',{data:this.binaryType==='blob'?new Blob([bytes]):bytes.buffer,origin:location.origin}));}
+  else if(msg.type==='godotVoiceClosed')this.close(1006,'Voice server disconnected');
+ }
+ send(data){
+  if(this.readyState!==1)throw new DOMException('Socket is not open','InvalidStateError');
+  const bytes=typeof data==='string'?enc.encode(data):data instanceof ArrayBuffer?new Uint8Array(data):ArrayBuffer.isView(data)?new Uint8Array(data.buffer,data.byteOffset,data.byteLength):null;
+  if(!bytes||bytes.byteLength>8192)return;
+  if(this.first){this.first=false;this.game.enqueue({type:'godotVoiceFrame',data:b64(bytes)});}
+  else this.game.sendVoice(bytes);
+ }
+ close(code=1000,reason=''){
+  if(this.readyState>=2)return;this.readyState=3;clearTimeout(this.timer);
+  if(this.game?.voice===this){this.game.voice=null;if(this.game.readyState===1)this.game.enqueue({type:'godotVoiceClose'});}
+  this.emit('close',new CloseEvent('close',{code,reason:String(reason).slice(0,100),wasClean:code===1000}));
+ }
+}
 const NativeWebSocket=window.WebSocket;
 window.WebSocket=new Proxy(NativeWebSocket,{construct(Target,args,newTarget){
  if(String(args[0])==='wss://clocktower.invalid/game')return new GameTunnel(String(args[0]));
+ if(String(args[0])==='wss://clocktower.invalid/voice')return new VoiceTunnel(String(args[0]));
  return Reflect.construct(Target,args,newTarget);
 }});
