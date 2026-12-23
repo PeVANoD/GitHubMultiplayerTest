@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const mqtt = require('mqtt');
+const WebSocket = require('ws');
 const { RTCPeerConnection } = require('werift');
 const subtle = crypto.webcrypto.subtle;
 const b64 = b => Buffer.from(b).toString('base64url');
@@ -72,6 +73,7 @@ function remove(id) {
   const p=peers.get(id); if(!p)return;
   peers.delete(id); if(p.pc) p.pc.close().catch(()=>{});
   if(p.socket) p.socket.close(1000,'Room session ended');
+  if(p.godot) p.godot.close();
   broadcast({type:'delta',removed:[id],players:[]});
 }
 function distance(a,b) { return Math.hypot(a.x-b.x,a.y-b.y); }
@@ -81,7 +83,41 @@ function receive(p,m) {
   const now=Date.now();
   p.lastSeen=now;
   if(now-p.rateAt>1000) {p.rateAt=now;p.count=0;}
-  if(++p.count>120) return;
+  if(++p.count>(m.type.startsWith('godot') ? 2000 : 120)) {if(p.godot)remove(p.id);return;}
+  if(m.type==='godotOpen') {
+    if(process.env.DEBUG)console.log('Godot tunnel opening',m.transport);
+    if(p.godot || typeof m.transport!=='string') return;
+    p.godotTransport=m.transport==='rtc' && p.events?.readyState==='open' ? 'rtc' : 'relay';
+    p.godotParts=[];p.godotSize=0;p.godotOut=Promise.resolve();
+    const ws=new WebSocket('ws://127.0.0.1:38421',{maxPayload:8*1024*1024,perMessageDeflate:false});
+    p.godot=ws;
+    const out=msg=>{
+      if(peers.get(p.id)!==p)return;
+      if(p.godotTransport==='rtc' && p.events?.readyState==='open') {
+        try{p.events.send(JSON.stringify(msg));return;}catch{}
+      }
+      p.godotOut=p.godotOut.then(()=>relay(p,msg)).catch(()=>{});
+    };
+    ws.on('open',()=>{if(process.env.DEBUG)console.log('Godot tunnel ready');out({type:'godotReady'});});
+    ws.on('message',raw=>{
+      if(process.env.DEBUG)console.log('Godot to browser',raw.length);
+      const buf=Buffer.from(raw);
+      for(let pos=0;pos<buf.length;pos+=24000)
+        out({type:'godotFrame',data:buf.subarray(pos,pos+24000).toString('base64'),last:pos+24000>=buf.length});
+    });
+    ws.on('error',e=>{if(process.env.DEBUG)console.error('Godot socket error',e.message);});
+    ws.on('close',()=>{out({type:'godotClosed'});if(peers.get(p.id)===p)remove(p.id);});
+    return;
+  }
+  if(m.type==='godotFrame') {
+    if(process.env.DEBUG)console.log('Browser to Godot');
+    if(!p.godot || p.godot.readyState!==WebSocket.OPEN || typeof m.data!=='string' || m.data.length>32000) return;
+    const chunk=Buffer.from(m.data,'base64');p.godotSize+=chunk.length;
+    if(p.godotSize>8*1024*1024){remove(p.id);return;}
+    p.godotParts.push(chunk);
+    if(m.last===true){if(p.godot.bufferedAmount>16*1024*1024){remove(p.id);return;}p.godot.send(Buffer.concat(p.godotParts),{binary:true});p.godotParts=[];p.godotSize=0;}
+    return;
+  }
   const a=p.player;
   if(m.type==='leave') {remove(p.id);return;}
   if(m.type==='ping' && Number.isFinite(m.t)) { deliver(p,{type:'pong',t:m.t,serverTime:now}); return; }

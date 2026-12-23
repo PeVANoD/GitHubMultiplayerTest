@@ -11,5 +11,6 @@ test-results/
 coverage/
 *.pem
 *.key
+godot-local.json
 tunnel_key*
 tests/results-*.json

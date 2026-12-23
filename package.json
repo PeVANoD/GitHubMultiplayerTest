@@ -1,15 +1,17 @@
 {
   "name": "githubmultiplayertest",
-  "version": "1.1.0",
+  "version": "1.0.0",
   "description": "",
   "main": "index.js",
   "directories": {
     "doc": "docs"
   },
   "scripts": {
-    "build": "esbuild docs/client.js --bundle --platform=browser --outfile=docs/client.bundle.js",
+    "build": "npm run build:client && npm run build:bridge",
     "start": "node server.js",
-    "test": "node tests/run-isolated.cjs"
+    "test": "node tests/run-isolated.cjs",
+    "build:bridge": "esbuild docs/godot-bridge.js --bundle --platform=browser --outfile=docs/godot-bridge.bundle.js",
+    "build:client": "esbuild docs/client.js --bundle --platform=browser --outfile=docs/client.bundle.js"
   },
   "keywords": [],
   "author": "",

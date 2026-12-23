@@ -1,11 +1,12 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),crypto=require('node:crypto'),mqtt=require('mqtt');
+const {startGodot}=require('./godot-process');
 const file=n=>path.join(__dirname,n);
 const lock=file('runtime-launch.json'),stop=file('stop.request'),runtime=file('runtime.json');
 const read=p=>{try{return JSON.parse(fs.readFileSync(p,'utf8'))}catch{return null}};
 const alive=pid=>{try{process.kill(pid,0);return true}catch{return false}};
 const sleep=n=>new Promise(r=>setTimeout(r,n));
 const unlink=p=>{try{fs.unlinkSync(p)}catch{}};
-const page='https://pevanod.github.io/GitHubMultiplayerTest/';
+const page='https://pevanod.github.io/GitHubMultiplayerTest/game/';
 const brokers=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.iotbhai.io/mqtt'];
 const invite=(r,broker)=>page+'#room='+encodeURIComponent(r.secret)+'&key='+encodeURIComponent(r.hostKey)+'&broker='+encodeURIComponent(broker);
 function probe(url){return new Promise(resolve=>{
@@ -31,14 +32,21 @@ async function main(){
   fs.writeFileSync(lock,JSON.stringify({pid:process.pid,token,ready:false}),{flag:'wx'});
   unlink(runtime);unlink(stop);
   const out=fs.openSync(file('server.log'),'a');
-  let host,ending=false,hostConnected=false;
-  const finish=()=>{if(ending)return;ending=true;if(host)host.kill();unlink(lock);unlink(stop);unlink(runtime);setTimeout(()=>process.exit(0),1000);};
+  let host,game,ending=false,hostConnected=false;
+  const finish=()=>{if(ending)return;ending=true;if(host)host.kill();if(game)game.kill();unlink(lock);unlink(stop);unlink(runtime);setTimeout(()=>process.exit(0),1000);};
   process.on('SIGINT',finish);process.on('SIGTERM',finish);process.on('uncaughtException',e=>{console.error(e.message);finish()});
   const timer=setInterval(()=>{if(fs.existsSync(stop))finish();},500);
   const checks=await Promise.all(brokers.map(probe));
   if(ending)return;
   const broker=brokers.find((_,i)=>checks[i]);
   if(!broker){console.error('No public broker passed the WSS round-trip test.');clearInterval(timer);finish();return;}
+  try {
+   const log={write:chunk=>fs.writeSync(out,chunk)};
+   const started=startGodot(log);game=started.child;
+   await started.ready;
+   game.on('exit',finish);
+  } catch(e) {console.error(e.message);clearInterval(timer);finish();return;}
+  if(ending)return;
   host=cp.spawn(process.execPath,[file('server.js')],{cwd:__dirname,windowsHide:true,env:{...process.env,MQTT_URL:broker},stdio:['ignore',out,out,'ipc']});
   host.on('message',m=>{if(m?.type==='broker-state'){
    hostConnected=m.connected;
