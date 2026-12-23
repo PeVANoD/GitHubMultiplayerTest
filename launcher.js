@@ -31,7 +31,7 @@ async function main(){
   fs.writeFileSync(lock,JSON.stringify({pid:process.pid,token,ready:false}),{flag:'wx'});
   unlink(runtime);unlink(stop);
   const out=fs.openSync(file('server.log'),'a');
-  let host,ending=false;
+  let host,ending=false,hostConnected=false;
   const finish=()=>{if(ending)return;ending=true;if(host)host.kill();unlink(lock);unlink(stop);unlink(runtime);setTimeout(()=>process.exit(0),1000);};
   process.on('SIGINT',finish);process.on('SIGTERM',finish);process.on('uncaughtException',e=>{console.error(e.message);finish()});
   const timer=setInterval(()=>{if(fs.existsSync(stop))finish();},500);
@@ -39,10 +39,14 @@ async function main(){
   if(ending)return;
   const broker=brokers.find((_,i)=>checks[i]);
   if(!broker){console.error('No public broker passed the WSS round-trip test.');clearInterval(timer);finish();return;}
-  host=cp.spawn(process.execPath,[file('server.js')],{cwd:__dirname,windowsHide:true,env:{...process.env,MQTT_URL:broker},stdio:['ignore',out,out]});
+  host=cp.spawn(process.execPath,[file('server.js')],{cwd:__dirname,windowsHide:true,env:{...process.env,MQTT_URL:broker},stdio:['ignore',out,out,'ipc']});
+  host.on('message',m=>{if(m?.type==='broker-state'){
+   hostConnected=m.connected;
+   fs.writeFileSync(lock,JSON.stringify({pid:process.pid,token,ready:hostConnected,broker}));
+  }});
   host.on('error',e=>{console.error(e.message);finish()});host.on('exit',finish);
-  for(let i=0;i<60&&!read(runtime)?.hostKey&&!ending;i++)await sleep(500);
-  if(!read(runtime)?.hostKey){console.error('Host connection failed.');finish();return;}
+  for(let i=0;i<60&&(!read(runtime)?.hostKey||!hostConnected)&&!ending;i++)await sleep(500);
+  if(!read(runtime)?.hostKey||!hostConnected){console.error('Host connection failed.');finish();return;}
   fs.writeFileSync(lock,JSON.stringify({pid:process.pid,token,ready:true,broker}));
   setInterval(async()=>{if(!await probe(broker))console.error('Broker health check failed.');},60000);
   return;
@@ -67,7 +71,7 @@ async function main(){
  }
  for(let i=0;i<70&&!s.ready;i++){await sleep(500);s=read(lock);if(!s)throw Error('Server stopped.');}
  const r=read(runtime);
- if(!s?.ready||!r?.hostKey||!await probe(s.broker))throw Error('Public broker unavailable. See launcher.log.');
+ if(!s?.ready||!r?.hostKey||!alive(s.pid))throw Error('Public broker unavailable. See launcher.log.');
  announce(r,s.broker,open);
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1;});

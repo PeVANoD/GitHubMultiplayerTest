@@ -198,9 +198,11 @@ client.on('connect',()=>{
   client.subscribe(topic+'/host',{qos:0},async e=>{
     if(e){console.error('Subscribe failed:',e.message);return;}
     fs.writeFileSync(process.env.RUNTIME_FILE || path.join(__dirname,'runtime.json'),JSON.stringify({secret,room,hostKey:await hostPublicKey()},null,2));
+    if(process.send)process.send({type:'broker-state',connected:true});
     console.log('Host connected. Room:',room,'Invite secret stored in runtime.json');
   });
 });
+client.on('close',()=>{if(process.send)process.send({type:'broker-state',connected:false});});
 client.on('error',e=>console.error('Broker:',e.message));
 // Optional direct WSS endpoint. TLS files are read locally and never served.
 let directServer, directWss;
