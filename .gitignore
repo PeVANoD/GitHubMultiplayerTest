@@ -1,0 +1,15 @@
+node_modules/
+runtime*.json
+*.log
+*.tmp
+*.lock
+stop.request
+.env
+.env.*
+!.env.example
+test-results/
+coverage/
+*.pem
+*.key
+tunnel_key*
+tests/results-*.json

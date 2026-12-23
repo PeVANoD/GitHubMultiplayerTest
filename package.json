@@ -1,0 +1,27 @@
+{
+  "name": "githubmultiplayertest",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "build": "esbuild docs/client.js --bundle --platform=browser --outfile=docs/client.bundle.js",
+    "start": "node server.js",
+    "test": "node tests/run-isolated.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "mqtt": "^5.18.1",
+    "mqtt-packet": "^9.0.2",
+    "ws": "^8.23.4",
+    "werift": "^0.29.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "node": "^22.24.0"
+  }
+}

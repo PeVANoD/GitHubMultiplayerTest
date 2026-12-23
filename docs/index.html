@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Сетевая лаборатория | Кровь на часовой башне</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header><div class="brand"><span class="mark">◈</span><div><small>КРОВЬ НА ЧАСОВОЙ БАШНЕ</small><h1>Сетевая лаборатория</h1></div></div><span class="badge" id="status">Не подключено</span></header>
+<main>
+<section class="panel" id="join">
+<h2>Вход в комнату</h2>
+<form id="joinForm"><label>Имя игрока<input id="name" maxlength="24" required placeholder="Ваше имя" autocomplete="nickname"></label>
+<label>Код комнаты<input id="room" required placeholder="Полный код из приглашения" autocomplete="off"></label>
+<button id="connect">Подключиться</button></form>
+<p id="error" role="alert"></p>
+</section>
+<section id="game" hidden>
+<div class="layout"><div>
+<section class="panel arena"><div class="arenaHead"><h2 id="roomTitle">Помещение 1</h2><span id="playersCount"></span></div>
+<canvas id="world" width="800" height="500" tabindex="0" aria-label="Игровое поле"></canvas>
+<div class="controls"><span>WASD · движение</span><span>E · взаимодействие</span><button id="interact">Действие</button></div>
+</section>
+<section class="panel"><h2>Голос</h2><div class="controls"><button id="mic">Включить микрофон</button><button id="ptt" disabled>Удерживать для речи</button></div><p id="voiceInfo">Микрофон выключен. Для речи удерживайте V.</p></section>
+</div><aside>
+<section class="panel"><h2>Сеть</h2><dl id="metrics"></dl><button id="disconnect" class="secondary">Выйти</button></section>
+<section class="panel"><h2>Чат</h2><div id="chatLog" aria-live="polite"></div>
+<form id="chatForm"><select id="recipient" aria-label="Получатель"><option value="">Всем</option></select><input id="chatInput" maxlength="400" placeholder="Сообщение" required><button>Отправить</button></form></section>
+</aside></div>
+</section>
+</main>
+<script type="module" src="./client.bundle.js"></script>
+</body></html>
