@@ -19,7 +19,8 @@ foreach ($name in @('index.html','index.js','index.wasm','index.pck')) {
 }
 $html = [IO.File]::ReadAllText($index)
 $html = $html.Replace('<script src="index.js"></script>', '<script src="../godot-bridge.bundle.js"></script>' + "`n" + '<script src="index.js"></script>')
-if (!$html.Contains('godot-bridge.bundle.js')) { throw 'Could not inject browser transport.' }
+$html = $html.Replace('</head>', '<style>html,body,#canvas{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden}body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}#canvas{display:block;position:fixed;inset:0;touch-action:none}</style></head>')
+if (!$html.Contains('godot-bridge.bundle.js') -or !$html.Contains('100dvh')) { throw 'Could not inject browser transport or responsive canvas layout.' }
 [IO.File]::WriteAllText($index, $html, [Text.UTF8Encoding]::new($false))
 Get-ChildItem -LiteralPath $destination -File | Where-Object Length -ge 100MB | ForEach-Object { throw "GitHub file size limit exceeded: $($_.Name)" }
 Write-Host 'Web game export ready.'
