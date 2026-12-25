@@ -8,7 +8,19 @@ const random=()=>hex(crypto.getRandomValues(new Uint8Array(16)));
 const seal=async(key,obj)=>{const iv=crypto.getRandomValues(new Uint8Array(12));return {iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(obj))))};};
 const open=async(key,box)=>JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(box.iv)},key,un64(box.ct))));
 const allowed=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.iotbhai.io/mqtt'];
-const params=new URLSearchParams(location.hash.slice(1));
+let params=new URLSearchParams(location.hash.slice(1));
+window.clocktowerHasInvite=room=>params.get('room')===room&&!!params.get('key')&&allowed.includes(params.get('broker'));
+window.clocktowerSetInvite=link=>{
+ try{
+  const url=new URL(link);
+  if(url.origin!=='https://pevanod.github.io'||url.pathname!=='/GitHubMultiplayerTest/game/')return false;
+  const next=new URLSearchParams(url.hash.slice(1));
+  if(!/^[A-Za-z0-9_-]{43}$/.test(next.get('room')||'')||!/^[A-Za-z0-9_-]{87}$/.test(next.get('key')||'')||!allowed.includes(next.get('broker')))return false;
+  params=next;
+  history.replaceState(null,'',location.pathname+url.hash);
+  return true;
+ }catch{return false;}
+};
 function brokerUrl(){const b=params.get('broker');return allowed.includes(b)?b:allowed[0];}
 function iceList(list){return Array.isArray(list)?list.slice(0,12).flatMap(s=>{
  if(!s||typeof s!=='object')return [];
