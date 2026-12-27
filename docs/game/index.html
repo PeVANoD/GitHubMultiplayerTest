@@ -23,7 +23,7 @@
   <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-<meta name="clocktower-version" content="1.5.0.4"><style>html,body,#canvas{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden}body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}#canvas{display:block;position:fixed;inset:0;touch-action:none}</style></head>
+<meta name="clocktower-version" content="1.5.0.5"><style>html,body,#canvas{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden}body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}#canvas{display:block;position:fixed;inset:0;touch-action:none}</style></head>
 <body>
   <canvas id="canvas" tabindex="0"></canvas>
   <div id="loading">
@@ -36,7 +36,7 @@
   <script src="../godot-bridge.bundle.js"></script>
 <script src="index.js"></script>
   <script>
-    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21582836,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21582852,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
     const overlay = document.getElementById('loading');
     const track = document.getElementById('track');
     const fill = document.getElementById('fill');
@@ -58,7 +58,7 @@
       detail.textContent = downloadComplete ? 'Запуск игры' : percent + '%';
     }
     config.onProgress = onProgress;
-    config.mainPack = "index.pck?v=9aedb57331fbe2f0"; config.fileSizes[config.mainPack] = config.fileSizes["index.pck"];
+    config.mainPack = "index.pck?v=206ed26416d6636a"; config.fileSizes[config.mainPack] = config.fileSizes["index.pck"];
 const engine = new Engine(config);
     function failure(error) {
       console.error(error);
