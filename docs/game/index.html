@@ -1,261 +1,78 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>Blood on the Clocktower</title>
-		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
-}
-
-#canvas {
-	display: block;
-}
-
-#canvas:focus {
-	outline: none;
-}
-
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
-#status {
-	background-color: #0e0914;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
-
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
-		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Blood on the Clocktower</title>
+  <style>
+    * { box-sizing: border-box }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0e0914; color: #e6bc7e; font-family: system-ui, sans-serif }
+    #canvas { display: block; width: 100%; height: 100%; outline: none }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0e0914; padding: 18px; z-index: 2 }
+    #loading[hidden] { display: none }
+    @font-face { font-family: LoadingTitle; src: url(loading-font.ttf) format("truetype"); font-display: swap }
+    #badge { width: min(84vw, 640px); height: min(56vw, 480px, 55vh); object-fit: contain }
+    h1 { font-family: LoadingTitle, system-ui, sans-serif; font-size: clamp(22px, 4vw, 30px); font-weight: 600; margin: 12px 0 22px }
+    #track { width: min(85vw, 680px); height: 36px; border: 2px solid #765644; border-radius: 18px; background: #38283d; overflow: hidden }
+    #fill { height: 100%; width: 0; background: #d99b55; border-radius: inherit; transition: width .18s linear }
+    #track.busy #fill { width: 30%; animation: pulse 1.4s ease-in-out infinite alternate }
+    @keyframes pulse { from { transform: translateX(0) } to { transform: translateX(230%) } }
+    #detail { margin: 12px 0 0; font-size: clamp(16px, 2.5vw, 21px); text-align: center }
+    @media (prefers-reduced-motion: reduce) { #track.busy #fill { animation: none } }
+  </style>
+  <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-	<style>@font-face {
-  font-family: ClocktowerLoading;
-  src: url("loading-font.ttf") format("truetype");
-  font-display: swap;
-  font-weight: 400 700;
-}
-#status {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  background: #000;
-  visibility: visible;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-}
-#status #status-splash {
-  position: static;
-  width: min(42vw, 320px);
-  height: auto;
-  max-height: 43vh;
-  object-fit: contain;
-  margin: 0;
-}
-#status-caption {
-  margin-top: 20px;
-  color: #e6bc7e;
-  font: 560 clamp(18px, 2.4vw, 27px) ClocktowerLoading, Georgia, serif;
-  text-align: center;
-  letter-spacing: 0.035em;
-}
-#status-progress {
-  bottom: 12%;
-  width: min(38vw, 260px);
-  height: 4px;
-  accent-color: #b78a54;
-}
-</style><meta name="clocktower-version" content="1.4.0.7"><style>html,body,#canvas{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden}body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}#canvas{display:block;position:fixed;inset:0;touch-action:none}</style></head>
-	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
-
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
-
-		<div id="status">
-			<img id="status-splash" class="show-image--true fullsize--false use-filter--true" src="index.png" alt="">
-			<div id="status-caption" role="status">Подключение</div><progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
-
-		<script src="../godot-bridge.bundle.js"></script>
+<meta name="clocktower-version" content="1.5.0.3"><style>html,body,#canvas{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden}body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}#canvas{display:block;position:fixed;inset:0;touch-action:none}</style></head>
+<body>
+  <canvas id="canvas" tabindex="0"></canvas>
+  <div id="loading">
+    <img id="badge" src="index.png" alt="">
+    <h1>Загрузка игры</h1>
+    <div id="track" class="busy" role="progressbar" aria-label="Загрузка игры" aria-valuemin="0" aria-valuemax="100"><div id="fill"></div></div>
+    <p id="detail" aria-live="polite">Подготовка игры</p>
+  </div>
+  <noscript>Для запуска игры нужен JavaScript</noscript>
+  <script src="../godot-bridge.bundle.js"></script>
 <script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21559272,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-const GODOT_THREADS_ENABLED = false;
-GODOT_CONFIG.mainPack = "index.pck?v=fedfe7f41471ba28"; GODOT_CONFIG.fileSizes[GODOT_CONFIG.mainPack] = GODOT_CONFIG.fileSizes["index.pck"];
-const engine = new Engine(GODOT_CONFIG);
-
-(function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
-
-	let initializing = true;
-	let statusMode = '';
-
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		document.getElementById('status-caption').hidden = mode === 'notice';
-        statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
-
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
-
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
-
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
-}());
-		</script>
-	</body>
+  <script>
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21582132,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const overlay = document.getElementById('loading');
+    const track = document.getElementById('track');
+    const fill = document.getElementById('fill');
+    const detail = document.getElementById('detail');
+    let downloadComplete = false;
+    function onProgress(current, total) {
+      if (downloadComplete) return;
+      if (total <= 0) {
+        track.classList.add('busy');
+        track.removeAttribute('aria-valuenow');
+        return;
+      }
+      const percent = Math.min(100, Math.round(current / total * 100));
+      downloadComplete = percent >= 100;
+      track.classList.toggle('busy', downloadComplete);
+      if (downloadComplete) track.removeAttribute('aria-valuenow');
+      else track.setAttribute('aria-valuenow', String(percent));
+      fill.style.width = downloadComplete ? '' : percent + '%';
+      detail.textContent = downloadComplete ? 'Запуск игры' : percent + '%';
+    }
+    config.onProgress = onProgress;
+    config.mainPack = "index.pck?v=def428072c48bb0c"; config.fileSizes[config.mainPack] = config.fileSizes["index.pck"];
+const engine = new Engine(config);
+    function failure(error) {
+      console.error(error);
+      track.hidden = true;
+      track.style.display = 'none';
+      detail.textContent = 'Не удалось запустить игру. Обновите страницу.';
+    }
+    const missing = Engine.getMissingFeatures({threads: false});
+    if (missing.length) {
+      failure(missing.join(', '));
+    } else {
+      engine.startGame().then(() => { overlay.hidden = true; }).catch(failure);
+    }
+  </script>
+</body>
 </html>
 

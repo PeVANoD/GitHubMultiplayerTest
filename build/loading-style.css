@@ -17,9 +17,9 @@
 }
 #status #status-splash {
   position: static;
-  width: min(42vw, 320px);
+  width: min(84vw, 640px);
   height: auto;
-  max-height: 43vh;
+  max-height: 55vh;
   object-fit: contain;
   margin: 0;
 }
@@ -31,8 +31,32 @@
   letter-spacing: 0.035em;
 }
 #status-progress {
-  bottom: 12%;
-  width: min(38vw, 260px);
-  height: 4px;
-  accent-color: #b78a54;
+  position: static;
+  width: min(88vw, 680px);
+  height: 30px;
+  margin: 20px auto 0;
+  appearance: none;
+  border: 2px solid #765644;
+  border-radius: 15px;
+  overflow: hidden;
+  background: #302235;
+  accent-color: #d99b55;
 }
+#status-progress::-webkit-progress-bar { background: #302235; border-radius: 15px; }
+#status-progress::-webkit-progress-value { background: #d99b55; border-radius: 15px; }
+#status-progress::-moz-progress-bar { background: #d99b55; border-radius: 15px; }
+#status-progress[data-busy="true"] {
+  background: linear-gradient(90deg, #38283d 20%, #d99b55 50%, #38283d 80%);
+  background-size: 200% 100%;
+  animation: loading-glow 1.5s linear infinite;
+}
+#status-progress[data-busy="true"]::-webkit-progress-bar { background: transparent; }
+@keyframes loading-glow {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #status-progress[data-busy="true"] { animation: none; }
+}
+#status-detail { color: #e6bc7e; font: 16px ClocktowerLoading, Georgia, serif; margin-top: 10px; }
+#status #status-progress { display: block; }

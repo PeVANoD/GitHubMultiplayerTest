@@ -37,6 +37,7 @@ let activeGameTunnel=null;
 class GameTunnel extends EventTarget {
  constructor(url){
   super();this.url=url;this.protocol='';this.extensions='';this.binaryType='arraybuffer';this.bufferedAmount=0;this.readyState=0;
+  window.clocktowerConnectionProgress=10;
   this.CONNECTING=0;this.OPEN=1;this.CLOSING=2;this.CLOSED=3;
   this.onopen=null;this.onmessage=null;this.onerror=null;this.onclose=null;
   this.parts=[];this.size=0;this.out=Promise.resolve();this.incoming=Promise.resolve();this.transport=null;
@@ -52,10 +53,12 @@ class GameTunnel extends EventTarget {
   this.signalKey=await crypto.subtle.importKey('raw',digest,'AES-GCM',false,['encrypt','decrypt']);
   this.peer=random();this.pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey','deriveBits']);
   this.pub=b64(await crypto.subtle.exportKey('raw',this.pair.publicKey));
+  window.clocktowerConnectionProgress=22;
   if(this.readyState!==0)return;
   this.bus=mqtt.connect(brokerUrl(),{clientId:'game_'+this.peer,clean:true,connectTimeout:8000,reconnectPeriod:1500});
   this.bus.on('connect',()=>{this.bus.subscribe('gmt/'+this.room+'/p/'+this.peer,{qos:0},e=>{
    if(e)return this.fail(e.message);
+   window.clocktowerConnectionProgress=40;
    this.hello();this.helloTimer=setInterval(()=>{if(!this.key)this.hello();},4000);
   });});
   this.bus.on('message',(_,buf)=>{this.incoming=this.incoming.then(()=>this.signalIn(buf)).catch(()=>{});});
@@ -72,6 +75,7 @@ class GameTunnel extends EventTarget {
    if(!await this.verifySig(msg.sig,{peer:this.peer,pub:msg.pub,forceRelay:msg.forceRelay,iceServers:msg.iceServers}))return;
    const pub=await crypto.subtle.importKey('raw',un64(msg.pub),{name:'ECDH',namedCurve:'P-256'},false,[]);
    this.key=await crypto.subtle.deriveKey({name:'ECDH',public:pub},this.pair.privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+   window.clocktowerConnectionProgress=60;
    clearInterval(this.helloTimer);
    if(msg.forceRelay||typeof RTCPeerConnection==='undefined')this.choose('relay');
    else this.rtc(iceList(msg.iceServers)).catch(()=>this.choose('relay'));
@@ -96,6 +100,7 @@ class GameTunnel extends EventTarget {
  }
  choose(mode){
   if(this.transport||this.readyState!==0)return;
+  window.clocktowerConnectionProgress=80;
   this.transport=mode;clearTimeout(this.rtcTimer);
   if(mode==='relay'&&this.pc){this.ch.onclose=null;this.pc.close();this.pc=null;}
   this.enqueue({type:'godotOpen',transport:mode});
@@ -111,6 +116,7 @@ class GameTunnel extends EventTarget {
  receive(msg){
   if(this.readyState>=2)return;
   if(msg.type==='godotReady'&&this.readyState===0){
+   window.clocktowerConnectionProgress=90;
    clearTimeout(this.timeout);this.readyState=1;
    activeGameTunnel=this;
    this.keepalive=setInterval(()=>this.enqueue({type:'godotKeepalive'}),10000);
@@ -147,6 +153,7 @@ class GameTunnel extends EventTarget {
  fail(reason){if(this.readyState>=2)return;console.warn('Game connection:',reason);this.emit('error',new Event('error'));this.close(1006,reason);}
  close(code=1000,reason=''){
   if(this.readyState>=2)return;this.readyState=3;
+  window.clocktowerConnectionProgress=0;
   clearTimeout(this.timeout);clearTimeout(this.rtcTimer);clearTimeout(this.reconnectTimer);clearInterval(this.helloTimer);clearInterval(this.keepalive);
   if(activeGameTunnel===this)activeGameTunnel=null;
   this.voice?.close(1006,'Game disconnected');
