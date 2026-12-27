@@ -18,6 +18,15 @@ foreach ($name in @('index.html','index.js','index.wasm','index.pck')) {
     if (!(Test-Path -LiteralPath (Join-Path $destination $name))) { throw "Missing export: $name" }
 }
 $html = [IO.File]::ReadAllText($index)
+$versionLine = Select-String -LiteralPath (Join-Path $GameRoot 'project.godot') -Pattern '^config/version="([^"]+)"'
+if (!$versionLine) { throw 'Game version is missing.' }
+$version = $versionLine.Matches[0].Groups[1].Value
+$packHash = (Get-FileHash -LiteralPath (Join-Path $destination 'index.pck') -Algorithm SHA256).Hash.Substring(0, 16).ToLowerInvariant()
+# The pack URL changes with its contents, preventing stale browser cache reuse.
+$stamp = 'GODOT_CONFIG.mainPack = "index.pck?v=' + $packHash + '"; GODOT_CONFIG.fileSizes[GODOT_CONFIG.mainPack] = GODOT_CONFIG.fileSizes["index.pck"];'
+if (!$html.Contains('const engine = new Engine(GODOT_CONFIG);')) { throw 'Godot engine configuration was not found.' }
+$html = $html.Replace('const engine = new Engine(GODOT_CONFIG);', $stamp + [Environment]::NewLine + 'const engine = new Engine(GODOT_CONFIG);')
+$html = $html.Replace('</head>', '<meta name="clocktower-version" content="' + $version + '"></head>')
 $html = $html.Replace('<script src="index.js"></script>', '<script src="../godot-bridge.bundle.js"></script>' + "`n" + '<script src="index.js"></script>')
 $html = $html.Replace('</head>', '<style>html,body,#canvas{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden}body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}#canvas{display:block;position:fixed;inset:0;touch-action:none}</style></head>')
 if (!$html.Contains('godot-bridge.bundle.js') -or !$html.Contains('100dvh')) { throw 'Could not inject browser transport or responsive canvas layout.' }
