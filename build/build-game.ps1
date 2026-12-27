@@ -18,6 +18,14 @@ foreach ($name in @('index.html','index.js','index.wasm','index.pck')) {
     if (!(Test-Path -LiteralPath (Join-Path $destination $name))) { throw "Missing export: $name" }
 }
 $html = [IO.File]::ReadAllText($index)
+$fontSource = Join-Path $GameRoot 'assets/fonts/Unbounded.ttf'
+if (!(Test-Path -LiteralPath $fontSource)) { throw 'Loading font is missing.' }
+Copy-Item -LiteralPath $fontSource -Destination (Join-Path $destination 'loading-font.ttf') -Force
+$loadingStyle = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'loading-style.css'))
+$html = $html.Replace('</head>', '<style>' + $loadingStyle + '</style></head>')
+$html = $html.Replace('<progress id="status-progress"></progress>', '<div id="status-caption" role="status">Подключение</div><progress id="status-progress"></progress>')
+$html = $html.Replace("statusProgress.style.display = mode", "document.getElementById('status-caption').hidden = mode === 'notice';" + [Environment]::NewLine + "        statusProgress.style.display = mode")
+$html = $html.Replace('<html lang="en">', '<html lang="ru">')
 $versionLine = Select-String -LiteralPath (Join-Path $GameRoot 'project.godot') -Pattern '^config/version="([^"]+)"'
 if (!$versionLine) { throw 'Game version is missing.' }
 $version = $versionLine.Matches[0].Groups[1].Value

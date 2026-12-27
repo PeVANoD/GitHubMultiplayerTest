@@ -1,0 +1,38 @@
+@font-face {
+  font-family: ClocktowerLoading;
+  src: url("loading-font.ttf") format("truetype");
+  font-display: swap;
+  font-weight: 400 700;
+}
+#status {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: #000;
+  visibility: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+#status #status-splash {
+  position: static;
+  width: min(42vw, 320px);
+  height: auto;
+  max-height: 43vh;
+  object-fit: contain;
+  margin: 0;
+}
+#status-caption {
+  margin-top: 20px;
+  color: #e6bc7e;
+  font: 560 clamp(18px, 2.4vw, 27px) ClocktowerLoading, Georgia, serif;
+  text-align: center;
+  letter-spacing: 0.035em;
+}
+#status-progress {
+  bottom: 12%;
+  width: min(38vw, 260px);
+  height: 4px;
+  accent-color: #b78a54;
+}
