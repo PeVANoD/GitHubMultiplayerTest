@@ -2,12 +2,12 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=contain">
   <title>Blood on the Clocktower</title>
   <style>
     * { box-sizing: border-box }
-    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0e0914; color: #e6bc7e; font-family: system-ui, sans-serif }
-    #canvas { display: block; width: 100%; height: 100%; outline: none }
+    html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none; background: #0e0914; color: #e6bc7e; font-family: system-ui, sans-serif }
+    #canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none }
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0e0914; padding: 18px; z-index: 2 }
     #loading[hidden] { display: none }
     @font-face { font-family: LoadingTitle; src: url(loading-font.ttf) format("truetype"); font-display: swap }
@@ -23,7 +23,7 @@
   <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
-<meta name="clocktower-version" content="1.5.0.9"><style>html,body,#canvas{margin:0;padding:0;width:100%;height:100%;height:100dvh;overflow:hidden}body{overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}#canvas{display:block;position:fixed;inset:0;touch-action:none}</style></head>
+<meta name="clocktower-version" content="1.6.7"></head>
 <body>
   <canvas id="canvas" tabindex="0"></canvas>
   <div id="loading">
@@ -36,7 +36,22 @@
   <script src="../godot-bridge.bundle.js"></script>
 <script src="index.js"></script>
   <script>
-    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21586188,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21687616,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+    const canvas = document.getElementById('canvas');
+    canvas.addEventListener('contextmenu', event => event.preventDefault());
+    canvas.addEventListener('pointerdown', () => {
+      canvas.focus({preventScroll: true});
+      // Unlock microphone processing during a real gesture on iOS Safari.
+      try {
+        const AudioContextType = window.AudioContext || window.webkitAudioContext;
+        if (!window.clocktowerVoiceContext && AudioContextType) {
+          window.clocktowerVoiceContext = new AudioContextType({latencyHint: 'interactive'});
+        }
+        if (window.clocktowerVoiceContext?.state === 'suspended') {
+          window.clocktowerVoiceContext.resume().catch(() => {});
+        }
+      } catch (_) {}
+    });
     const overlay = document.getElementById('loading');
     const track = document.getElementById('track');
     const fill = document.getElementById('fill');
@@ -58,7 +73,7 @@
       detail.textContent = downloadComplete ? 'Запуск игры' : percent + '%';
     }
     config.onProgress = onProgress;
-    config.mainPack = "index.pck?v=0e187439dc2486dd"; config.fileSizes[config.mainPack] = config.fileSizes["index.pck"];
+    config.mainPack = "index.pck?v=ced85913612308dd"; config.fileSizes[config.mainPack] = config.fileSizes["index.pck"];
 const engine = new Engine(config);
     function failure(error) {
       console.error(error);
